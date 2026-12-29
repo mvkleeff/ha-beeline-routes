@@ -1,0 +1,35 @@
+name: Beeline Routes
+version: "0.1.0"
+slug: beeline_routes
+description: Plan motorcycle routes (round trips or A-to-B, curvy, dry, low traffic) and save them straight to your Beeline account
+url: https://github.com/mvkleeff/ha-beeline-routes
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+map:
+  - media:rw
+options:
+  email: ""
+  password: ""
+  tomtom_api_key: ""
+  language: nl
+  default_avoid_motorways: true
+  default_avoid_ferries: false
+  default_avoid_tolls: true
+  default_avoid_unpaved: true
+  default_curvy: 1
+  moto_speed_kmh: 55
+schema:
+  email: email
+  password: password
+  tomtom_api_key: password?
+  language: list(nl|en)
+  default_avoid_motorways: bool
+  default_avoid_ferries: bool
+  default_avoid_tolls: bool
+  default_avoid_unpaved: bool
+  default_curvy: int(0,3)
+  moto_speed_kmh: int(25,100)
