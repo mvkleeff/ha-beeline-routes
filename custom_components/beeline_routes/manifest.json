@@ -1,0 +1,13 @@
+{
+  "domain": "beeline_routes",
+  "name": "Beeline Routes",
+  "codeowners": ["@mvkleeff"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/mvkleeff/ha-beeline-routes",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/mvkleeff/ha-beeline-routes/issues",
+  "requirements": [],
+  "version": "0.3.0"
+}

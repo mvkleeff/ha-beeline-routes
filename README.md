@@ -4,6 +4,41 @@ Home Assistant add-on that plans motorcycle routes and saves them **straight int
 
 > **Unofficial.** Beeline has no public API. This add-on talks to the same services as Beeline's online route planner (maps.beeline.co). It can break when Beeline changes their planner, and it is not endorsed by Beeline. Use at your own risk.
 
+## Two ways to install
+
+| | Integration (recommended) | Add-on |
+|---|---|---|
+| Works on | every Home Assistant install | Home Assistant OS / Supervised |
+| Install | Marketplace (HACS) → custom repository | Add-on store → repository |
+| Entities | built in | via MQTT |
+| Extra | action `beeline_routes.plan` with response | sidebar panel, HTTP API |
+
+Use one of the two, not both.
+
+### Integration
+
+1. Open the Marketplace (HACS) → ⋮ → **Custom repositories** → add `https://github.com/mvkleeff/ha-beeline-routes`, type **Integration**. Download **Beeline Routes** and restart Home Assistant.
+   (Manual: copy `custom_components/beeline_routes` into your `config/custom_components` and restart.)
+2. Settings → Devices & services → **Add integration** → *Beeline Routes*, log in with the email and password of maps.beeline.co. Optionally add a TomTom key for traffic.
+3. You get a device *Beeline Routes* with text, number, select and switch entities for all options, a **Plan route** button, status and last-route sensors and a route map image. Defaults (curvy level, variety, avoid options, name prefix) are in the integration's **Configure** dialog.
+
+```yaml
+action: beeline_routes.plan
+data:
+  destination: work            # zone, place or "lat,lon"; leave out for a round trip
+  via: "Elburg; Hattem"
+  curvy: 2                     # 0 fastest, 1 calm, 2 curvy, 3 extra curvy
+  variety: 1                   # 0 off, 1 normal, 2 lots
+  avoid_motorways: true
+  avoid_tolls: true
+  avoid_unpaved: true
+  avoid_ferries: false
+  avoid_rain: true
+response_variable: route       # route.summary, route.distance_km, route.duration_min, route.image, ...
+```
+
+The map is saved to `/media/beeline_routes/route.png` (e.g. for a Telegram photo). Every plan fires the event `beeline_routes_planned`.
+
 ## What it does
 
 - **Round trips** of a given riding time, or **A-to-B** routes (place name, Home Assistant zone such as `work`, or `lat,lon`).
@@ -16,14 +51,14 @@ Home Assistant add-on that plans motorcycle routes and saves them **straight int
 - Skips routes with out-and-back spurs.
 - Saves a preview map to `/media/beeline_routes/route.png`.
 
-## Install
+## Add-on install
 
 [![Add repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmvkleeff%2Fha-beeline-routes)
 
 1. Click the button above, or: Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/mvkleeff/ha-beeline-routes`.
 2. Install **Beeline Routes**, fill in your Beeline **email and password** (the ones you use on maps.beeline.co; use "Forgot your password?" there if you only log in with an email link), start it. Turn on **Show in sidebar** on the add-on page for the panel.
 
-## Use it
+## Using the add-on
 
 No YAML needed. After starting the add-on you get three ways:
 

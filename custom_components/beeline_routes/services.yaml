@@ -1,0 +1,67 @@
+plan:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: beeline_routes
+    start:
+      example: home
+      selector:
+        text:
+    destination:
+      example: Giethoorn
+      selector:
+        text:
+    via:
+      example: "Elburg; Hattem"
+      selector:
+        text:
+    loop_minutes:
+      example: 90
+      selector:
+        number:
+          min: 20
+          max: 600
+          step: 10
+          unit_of_measurement: min
+    curvy:
+      selector:
+        number:
+          min: 0
+          max: 3
+          step: 1
+    variety:
+      selector:
+        number:
+          min: 0
+          max: 2
+          step: 1
+    avoid_motorways:
+      selector:
+        boolean:
+    avoid_tolls:
+      selector:
+        boolean:
+    avoid_unpaved:
+      selector:
+        boolean:
+    avoid_ferries:
+      selector:
+        boolean:
+    avoid_rain:
+      selector:
+        boolean:
+    avoid_traffic:
+      selector:
+        boolean:
+    depart:
+      example: "08:30"
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    save:
+      default: true
+      selector:
+        boolean:

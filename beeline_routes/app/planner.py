@@ -382,7 +382,7 @@ def _ha_zones():
     return out
 
 
-def geocode(text, cache_file="/data/geocode.json"):
+def geocode(text, cache_file="/data/geocode.json", zones=None):
     """'lat,lon', a Home Assistant zone name or a place name (OpenStreetMap Nominatim)."""
     t = str(text).strip()
     try:
@@ -390,7 +390,7 @@ def geocode(text, cache_file="/data/geocode.json"):
         return (la, lo), t
     except ValueError:
         pass
-    z = _ha_zones().get(t.lower())
+    z = (_ha_zones() if zones is None else zones).get(t.lower())
     if z:
         return z
     try:

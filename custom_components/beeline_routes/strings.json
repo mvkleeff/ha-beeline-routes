@@ -1,0 +1,217 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Beeline",
+        "description": "Log in with the email and password you use on maps.beeline.co. Unofficial: uses the same services as Beeline's online route planner.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "tomtom_api_key": "TomTom API key (optional, for traffic)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Login failed: check email and password.",
+      "cannot_connect": "Could not reach Beeline.",
+      "unsupported_account": "This Beeline account uses a storage type that is not supported yet."
+    },
+    "abort": {
+      "already_configured": "This account is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Defaults",
+        "data": {
+          "default_curvy": "Curvy",
+          "default_variety": "Variety",
+          "default_avoid_motorways": "Avoid motorways",
+          "default_avoid_tolls": "Avoid tolls",
+          "default_avoid_unpaved": "Avoid unpaved",
+          "default_avoid_ferries": "Avoid ferries",
+          "moto_speed_kmh": "Average speed for round trips",
+          "route_prefix": "Word in front of route names",
+          "tomtom_api_key": "TomTom API key (traffic)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "curvy": {
+      "options": {
+        "fastest": "Fastest",
+        "calm": "Calm",
+        "curvy": "Curvy",
+        "extra_curvy": "Extra curvy"
+      }
+    },
+    "variety": {
+      "options": {
+        "off": "Off",
+        "normal": "Normal",
+        "lots": "Lots"
+      }
+    }
+  },
+  "entity": {
+    "text": {
+      "destination": {
+        "name": "Destination"
+      },
+      "via": {
+        "name": "Waypoints"
+      },
+      "start": {
+        "name": "Start"
+      },
+      "depart": {
+        "name": "Departure"
+      }
+    },
+    "number": {
+      "loop_minutes": {
+        "name": "Round trip time"
+      }
+    },
+    "select": {
+      "curvy": {
+        "name": "Curvy",
+        "state": {
+          "fastest": "Fastest",
+          "calm": "Calm",
+          "curvy": "Curvy",
+          "extra_curvy": "Extra curvy"
+        }
+      },
+      "variety": {
+        "name": "Variety",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "lots": "Lots"
+        }
+      }
+    },
+    "switch": {
+      "avoid_motorways": {
+        "name": "Avoid motorways"
+      },
+      "avoid_tolls": {
+        "name": "Avoid tolls"
+      },
+      "avoid_unpaved": {
+        "name": "Avoid unpaved"
+      },
+      "avoid_ferries": {
+        "name": "Avoid ferries"
+      },
+      "avoid_rain": {
+        "name": "Avoid rain"
+      },
+      "avoid_traffic": {
+        "name": "Avoid traffic"
+      },
+      "save": {
+        "name": "Save to Beeline"
+      }
+    },
+    "button": {
+      "plan": {
+        "name": "Plan route"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Ready",
+          "planning": "Planning",
+          "done": "Done",
+          "error": "Error"
+        }
+      },
+      "last_route": {
+        "name": "Last route"
+      }
+    },
+    "image": {
+      "map": {
+        "name": "Route map"
+      }
+    }
+  },
+  "services": {
+    "plan": {
+      "name": "Plan route",
+      "description": "Plan a motorcycle route and save it to your Beeline account.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Only needed with more than one Beeline account."
+        },
+        "start": {
+          "name": "Start",
+          "description": "'home', a zone, a place or 'lat,lon'. Default home."
+        },
+        "destination": {
+          "name": "Destination",
+          "description": "Zone, place or 'lat,lon'. Leave empty for a round trip."
+        },
+        "via": {
+          "name": "Waypoints",
+          "description": "Places to ride via, in order (list, or text separated by ;)."
+        },
+        "loop_minutes": {
+          "name": "Round trip time",
+          "description": "Riding time of a round trip in minutes (default 90)."
+        },
+        "curvy": {
+          "name": "Curvy",
+          "description": "0 fastest, 1 calm, 2 curvy, 3 extra curvy."
+        },
+        "variety": {
+          "name": "Variety",
+          "description": "0 off, 1 normal, 2 lots: prefer routes not ridden lately for the same trip."
+        },
+        "avoid_motorways": {
+          "name": "Avoid motorways",
+          "description": ""
+        },
+        "avoid_tolls": {
+          "name": "Avoid tolls",
+          "description": ""
+        },
+        "avoid_unpaved": {
+          "name": "Avoid unpaved",
+          "description": ""
+        },
+        "avoid_ferries": {
+          "name": "Avoid ferries",
+          "description": ""
+        },
+        "avoid_rain": {
+          "name": "Avoid rain",
+          "description": "Uses the forecast for when you pass each point."
+        },
+        "avoid_traffic": {
+          "name": "Avoid traffic",
+          "description": "Needs a TomTom key; only when departing within 45 minutes."
+        },
+        "depart": {
+          "name": "Departure",
+          "description": "Time (HH:MM), date and time, or empty for now."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Route name in Beeline."
+        },
+        "save": {
+          "name": "Save to Beeline",
+          "description": "Off = only plan."
+        }
+      }
+    }
+  }
+}

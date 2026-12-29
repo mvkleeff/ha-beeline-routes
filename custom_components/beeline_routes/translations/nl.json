@@ -1,0 +1,217 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Beeline",
+        "description": "Log in met het e-mailadres en wachtwoord van maps.beeline.co. Onofficieel: gebruikt dezelfde diensten als de Beeline-routeplanner op internet.",
+        "data": {
+          "email": "E-mail",
+          "password": "Wachtwoord",
+          "tomtom_api_key": "TomTom API-sleutel (optioneel, voor verkeer)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Inloggen mislukt: controleer e-mail en wachtwoord.",
+      "cannot_connect": "Beeline niet bereikbaar.",
+      "unsupported_account": "Dit Beeline-account gebruikt een opslagtype dat nog niet ondersteund wordt."
+    },
+    "abort": {
+      "already_configured": "Dit account is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Standaardinstellingen",
+        "data": {
+          "default_curvy": "Bochtig",
+          "default_variety": "Variatie",
+          "default_avoid_motorways": "Snelwegen vermijden",
+          "default_avoid_tolls": "Tol vermijden",
+          "default_avoid_unpaved": "Onverhard vermijden",
+          "default_avoid_ferries": "Veerpont vermijden",
+          "moto_speed_kmh": "Gemiddelde snelheid voor rondritten",
+          "route_prefix": "Woord voor routenamen",
+          "tomtom_api_key": "TomTom API-sleutel (verkeer)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "curvy": {
+      "options": {
+        "fastest": "Snelst",
+        "calm": "Rustig",
+        "curvy": "Bochtig",
+        "extra_curvy": "Extra bochtig"
+      }
+    },
+    "variety": {
+      "options": {
+        "off": "Uit",
+        "normal": "Normaal",
+        "lots": "Veel"
+      }
+    }
+  },
+  "entity": {
+    "text": {
+      "destination": {
+        "name": "Bestemming"
+      },
+      "via": {
+        "name": "Tussenpunten"
+      },
+      "start": {
+        "name": "Start"
+      },
+      "depart": {
+        "name": "Vertrek"
+      }
+    },
+    "number": {
+      "loop_minutes": {
+        "name": "Rijtijd rondrit"
+      }
+    },
+    "select": {
+      "curvy": {
+        "name": "Bochtig",
+        "state": {
+          "fastest": "Snelst",
+          "calm": "Rustig",
+          "curvy": "Bochtig",
+          "extra_curvy": "Extra bochtig"
+        }
+      },
+      "variety": {
+        "name": "Variatie",
+        "state": {
+          "off": "Uit",
+          "normal": "Normaal",
+          "lots": "Veel"
+        }
+      }
+    },
+    "switch": {
+      "avoid_motorways": {
+        "name": "Snelwegen vermijden"
+      },
+      "avoid_tolls": {
+        "name": "Tol vermijden"
+      },
+      "avoid_unpaved": {
+        "name": "Onverhard vermijden"
+      },
+      "avoid_ferries": {
+        "name": "Veerpont vermijden"
+      },
+      "avoid_rain": {
+        "name": "Regen ontwijken"
+      },
+      "avoid_traffic": {
+        "name": "Verkeer ontwijken"
+      },
+      "save": {
+        "name": "Opslaan in Beeline"
+      }
+    },
+    "button": {
+      "plan": {
+        "name": "Plan route"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Klaar voor gebruik",
+          "planning": "Bezig met plannen",
+          "done": "Klaar",
+          "error": "Fout"
+        }
+      },
+      "last_route": {
+        "name": "Laatste route"
+      }
+    },
+    "image": {
+      "map": {
+        "name": "Routekaart"
+      }
+    }
+  },
+  "services": {
+    "plan": {
+      "name": "Route plannen",
+      "description": "Plan een motorroute en zet hem in je Beeline-account.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Alleen nodig bij meer dan één Beeline-account."
+        },
+        "start": {
+          "name": "Start",
+          "description": "'thuis', een zone, een plaats of 'lat,lon'. Standaard thuis."
+        },
+        "destination": {
+          "name": "Bestemming",
+          "description": "Zone, plaats of 'lat,lon'. Leeg = rondrit."
+        },
+        "via": {
+          "name": "Tussenpunten",
+          "description": "Plaatsen om langs te rijden, in volgorde (lijst, of tekst gescheiden door ;)."
+        },
+        "loop_minutes": {
+          "name": "Rijtijd rondrit",
+          "description": "Rijtijd van een rondrit in minuten (standaard 90)."
+        },
+        "curvy": {
+          "name": "Bochtig",
+          "description": "0 snelst, 1 rustig, 2 bochtig, 3 extra bochtig."
+        },
+        "variety": {
+          "name": "Variatie",
+          "description": "0 uit, 1 normaal, 2 veel: liever een route die je laatst niet reed voor dezelfde rit."
+        },
+        "avoid_motorways": {
+          "name": "Snelwegen vermijden",
+          "description": ""
+        },
+        "avoid_tolls": {
+          "name": "Tol vermijden",
+          "description": ""
+        },
+        "avoid_unpaved": {
+          "name": "Onverhard vermijden",
+          "description": ""
+        },
+        "avoid_ferries": {
+          "name": "Veerpont vermijden",
+          "description": ""
+        },
+        "avoid_rain": {
+          "name": "Regen ontwijken",
+          "description": "Gebruikt de verwachting voor het moment dat je ergens langskomt."
+        },
+        "avoid_traffic": {
+          "name": "Verkeer ontwijken",
+          "description": "Vraagt een TomTom-sleutel; alleen bij vertrek binnen 45 minuten."
+        },
+        "depart": {
+          "name": "Vertrek",
+          "description": "Tijd (UU:MM), datum en tijd, of leeg voor nu."
+        },
+        "name": {
+          "name": "Naam",
+          "description": "Naam van de route in Beeline."
+        },
+        "save": {
+          "name": "Opslaan in Beeline",
+          "description": "Uit = alleen plannen."
+        }
+      }
+    }
+  }
+}
