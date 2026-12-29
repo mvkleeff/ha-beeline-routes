@@ -59,6 +59,7 @@ class Bridge:
             return
         tok = os.environ.get("SUPERVISOR_TOKEN")
         if not tok:
+            print("mqtt: no Supervisor token, entities disabled")
             return
         from beeline import http
         s, d = http("http://supervisor/services/mqtt", headers={"Authorization": f"Bearer {tok}"}, timeout=10)

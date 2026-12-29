@@ -1,5 +1,5 @@
 name: Beeline Routes
-version: "0.2.0"
+version: "0.2.1"
 slug: beeline_routes
 description: Plan motorcycle routes (round trips or A-to-B, curvy, dry, low traffic) and save them straight to your Beeline account
 url: https://github.com/mvkleeff/ha-beeline-routes

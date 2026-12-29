@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- Keep the Supervisor token in the environment (MQTT entities and zones work).
+
 ## 0.2.0
 - Web panel in the sidebar (ingress) with all options.
 - Dashboard entities via MQTT discovery (text, number, select, switch, button, sensor, image).

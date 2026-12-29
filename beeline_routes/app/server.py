@@ -33,7 +33,7 @@ from beeline import Beeline, BeelineError
 from mqtt_bridge import Bridge
 from planner import History, Planner, geocode
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 OPTS = json.load(open("/data/options.json")) if os.path.exists("/data/options.json") else {}
 LANG = OPTS.get("language", "nl") if OPTS.get("language") in ("nl", "en") else "en"
 IMG = "/media/beeline_routes/route.png"
