@@ -18,8 +18,10 @@ Home Assistant add-on that plans motorcycle routes and saves them **straight int
 
 ## Install
 
-1. Settings → Add-ons → Add-on store → ⋮ → Repositories → add this repository's URL.
-2. Install **Beeline Routes**, fill in your Beeline **email and password** (the ones you use on maps.beeline.co; use "Forgot your password?" there if you only log in with an email link), start it.
+[![Add repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmvkleeff%2Fha-beeline-routes)
+
+1. Click the button above, or: Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/mvkleeff/ha-beeline-routes`.
+2. Install **Beeline Routes**, fill in your Beeline **email and password** (the ones you use on maps.beeline.co; use "Forgot your password?" there if you only log in with an email link), start it. Turn on **Show in sidebar** on the add-on page for the panel.
 
 ## Use it
 

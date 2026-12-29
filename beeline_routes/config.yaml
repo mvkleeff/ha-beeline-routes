@@ -1,5 +1,5 @@
 name: Beeline Routes
-version: "0.2.1"
+version: "0.2.2"
 slug: beeline_routes
 description: Plan motorcycle routes (round trips or A-to-B, curvy, dry, low traffic) and save them straight to your Beeline account
 url: https://github.com/mvkleeff/ha-beeline-routes
@@ -23,6 +23,7 @@ options:
   password: ""
   tomtom_api_key: ""
   language: nl
+  route_prefix: ""
   default_avoid_motorways: true
   default_avoid_ferries: false
   default_avoid_tolls: true
@@ -35,6 +36,7 @@ schema:
   password: password
   tomtom_api_key: password?
   language: list(nl|en)
+  route_prefix: str?
   default_avoid_motorways: bool
   default_avoid_ferries: bool
   default_avoid_tolls: bool

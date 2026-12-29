@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- Option `route_prefix` for generated route names (default none).
+
 ## 0.2.1
 - Keep the Supervisor token in the environment (MQTT entities and zones work).
 

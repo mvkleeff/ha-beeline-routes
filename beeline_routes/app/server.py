@@ -33,7 +33,7 @@ from beeline import Beeline, BeelineError
 from mqtt_bridge import Bridge
 from planner import History, Planner, geocode
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 OPTS = json.load(open("/data/options.json")) if os.path.exists("/data/options.json") else {}
 LANG = OPTS.get("language", "nl") if OPTS.get("language") in ("nl", "en") else "en"
 IMG = "/media/beeline_routes/route.png"
@@ -41,6 +41,7 @@ LOCK = threading.Lock()
 B = Beeline(OPTS.get("email", ""), OPTS.get("password", ""))
 HIST = History()
 BRIDGE = None
+PREFIX = (OPTS.get("route_prefix") or "").strip()
 
 T = {
     "nl": {"loop": "rondrit", "to": "naar", "via": "via", "min": "min", "dry": "droog verwacht", "rain": "kans op regen",
@@ -50,6 +51,11 @@ T = {
            "unknown": "rain unknown (too far ahead)", "traffic": "traffic delay", "new": "new route",
            "curvy": ["fastest", "calm", "curvy", "extra curvy"], "saved": "Saved in your Beeline app"},
 }[LANG]
+
+
+def _named(text):
+    """Route name with the optional prefix; otherwise just capitalised."""
+    return f"{PREFIX} {text}" if PREFIX else text[:1].upper() + text[1:]
 
 
 def _bool(v, default=None):
@@ -102,11 +108,11 @@ def plan(body):
         best = cands[0]
         level = req["curvy"]
         if dest:
-            name = body.get("name") or f"Homie {T['to']} {label}"
+            name = body.get("name") or _named(f"{T['to']} {label}")
         elif via:
-            name = body.get("name") or f"Homie {T['loop']} {T['via']} {', '.join(via_labels)[:40]}"
+            name = body.get("name") or _named(f"{T['loop']} {T['via']} {', '.join(via_labels)[:40]}")
         else:
-            name = body.get("name") or f"Homie {T['loop']} {int(target / 60)} {T['min']}"
+            name = body.get("name") or _named(f"{T['loop']} {int(target / 60)} {T['min']}")
         name = f"{name} ({T['curvy'][level]})"
         saved_id = None
         if _bool(body.get("save"), True):

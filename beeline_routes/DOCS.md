@@ -7,6 +7,7 @@
 | `email`, `password` | Your Beeline login (maps.beeline.co). |
 | `tomtom_api_key` | Optional, enables `avoid_traffic` (free key at developer.tomtom.com). |
 | `language` | `nl` or `en` for the summary text. |
+| `route_prefix` | Optional word in front of generated route names, e.g. `HA` gives "HA round trip 90 min (curvy)". |
 | `default_avoid_motorways` / `_tolls` / `_unpaved` / `_ferries` | Defaults when a request does not say. |
 | `default_curvy` | 0 fastest, 1 calm, 2 curvy, 3 extra curvy. |
 | `default_variety` | 0 off, 1 normal, 2 lots: prefer routes not ridden lately for the same trip. |
