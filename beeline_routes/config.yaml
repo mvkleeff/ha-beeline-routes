@@ -1,5 +1,5 @@
 name: Beeline Routes
-version: "0.1.0"
+version: "0.2.0"
 slug: beeline_routes
 description: Plan motorcycle routes (round trips or A-to-B, curvy, dry, low traffic) and save them straight to your Beeline account
 url: https://github.com/mvkleeff/ha-beeline-routes
@@ -7,6 +7,13 @@ arch:
   - amd64
   - aarch64
 init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:motorbike
+panel_title: Beeline Routes
+homeassistant_api: true
+services:
+  - mqtt:want
 startup: application
 boot: auto
 map:
@@ -21,6 +28,7 @@ options:
   default_avoid_tolls: true
   default_avoid_unpaved: true
   default_curvy: 1
+  default_variety: 1
   moto_speed_kmh: 55
 schema:
   email: email
@@ -32,4 +40,5 @@ schema:
   default_avoid_tolls: bool
   default_avoid_unpaved: bool
   default_curvy: int(0,3)
+  default_variety: int(0,2)
   moto_speed_kmh: int(25,100)

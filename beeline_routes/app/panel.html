@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beeline Routes</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --ink:#1c1c1c; --muted:#666; --line:#ddd; --acc:#7a2cff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111; --card:#1d1d1f; --ink:#eee; --muted:#9a9a9a; --line:#333; --acc:#a874ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input[type=text], input[type=number], input[type=datetime-local], select { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font-size:15px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .toggles { display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; margin-top: 8px; }
+  .toggles label { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:15px; margin:4px 0; }
+  .via { display:flex; gap:8px; margin-bottom:6px; }
+  .via input { flex:1; }
+  button { border:0; border-radius:8px; padding:9px 14px; font-size:15px; cursor:pointer; background:var(--line); color:var(--ink); }
+  button.main { width:100%; padding:12px; background:var(--acc); color:#fff; font-weight:600; margin-top:4px; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #result img { width:100%; border-radius:8px; margin-top:10px; border:1px solid var(--line); }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { color:#d33; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="t_title"></h1>
+  <div class="card">
+    <div class="row">
+      <div><label id="t_start"></label><input id="start" type="text"></div>
+      <div><label id="t_dest"></label><input id="destination" type="text"></div>
+    </div>
+    <label id="t_via"></label>
+    <div id="vias"></div>
+    <button id="addvia" type="button"></button>
+    <div class="row">
+      <div><label id="t_loop"></label><input id="loop_minutes" type="number" min="20" max="480" step="10"></div>
+      <div><label id="t_depart"></label><input id="depart" type="datetime-local"></div>
+    </div>
+    <div class="row">
+      <div><label id="t_curvy"></label><select id="curvy"></select></div>
+      <div><label id="t_variety"></label><select id="variety"></select></div>
+    </div>
+    <div class="toggles" id="toggles"></div>
+    <label id="t_name"></label><input id="name" type="text">
+  </div>
+  <button class="main" id="go"></button>
+  <div class="card" id="result" style="display:none; margin-top:14px"></div>
+  <p class="muted" id="t_note"></p>
+</main>
+<script>
+const L = {
+  nl: {title:"Motorroute plannen", start:"Start (leeg = thuis, of een zone/plaats)", dest:"Bestemming (leeg = rondrit)",
+       via:"Tussenpunten (in volgorde)", addvia:"+ tussenpunt", loop:"Rijtijd rondrit (min)", depart:"Vertrek (leeg = nu)",
+       curvy:"Bochtig", variety:"Variatie (niet steeds dezelfde route)", name:"Naam in Beeline (optioneel)", go:"Plan route",
+       busy:"Bezig met plannen… (10 tot 60 seconden)", curvyO:["Snelst","Rustig","Bochtig","Extra bochtig"], varietyO:["Uit","Normaal","Veel"],
+       t:{avoid_motorways:"Snelwegen vermijden", avoid_tolls:"Tol vermijden", avoid_unpaved:"Onverhard vermijden", avoid_ferries:"Veerpont vermijden",
+          avoid_rain:"Regen ontwijken", avoid_traffic:"Verkeer ontwijken", save:"Opslaan in Beeline"},
+       note:"Onofficieel: werkt via dezelfde diensten als de Beeline-routeplanner op internet.", viaPh:"plaats, zone of lat,lon"},
+  en: {title:"Plan a motorcycle route", start:"Start (empty = home, or a zone/place)", dest:"Destination (empty = round trip)",
+       via:"Waypoints (in order)", addvia:"+ waypoint", loop:"Round trip riding time (min)", depart:"Depart (empty = now)",
+       curvy:"Curvy", variety:"Variety (not the same route every time)", name:"Name in Beeline (optional)", go:"Plan route",
+       busy:"Planning… (10 to 60 seconds)", curvyO:["Fastest","Calm","Curvy","Extra curvy"], varietyO:["Off","Normal","Lots"],
+       t:{avoid_motorways:"Avoid motorways", avoid_tolls:"Avoid tolls", avoid_unpaved:"Avoid unpaved", avoid_ferries:"Avoid ferries",
+          avoid_rain:"Avoid rain", avoid_traffic:"Avoid traffic", save:"Save to Beeline"},
+       note:"Unofficial: uses the same services as Beeline's online route planner.", viaPh:"place, zone or lat,lon"}
+}["{{LANG}}"] || null;
+const $ = id => document.getElementById(id);
+for (const k of ["title","start","dest","via","loop","depart","curvy","variety","name","note"]) { const e=$("t_"+k); if (e) e.textContent = L[k]; }
+$("addvia").textContent = L.addvia; $("go").textContent = L.go;
+L.curvyO.forEach((o,i)=>$("curvy").add(new Option(o,i))); L.varietyO.forEach((o,i)=>$("variety").add(new Option(o,i)));
+for (const [k,v] of Object.entries(L.t)) $("toggles").insertAdjacentHTML("beforeend", `<label><input type="checkbox" id="${k}"> ${v}</label>`);
+function addVia(val="") {
+  const d=document.createElement("div"); d.className="via";
+  d.innerHTML=`<input type="text" placeholder="${L.viaPh}"><button type="button">✕</button>`;
+  d.querySelector("input").value=val; d.querySelector("button").onclick=()=>d.remove(); $("vias").appendChild(d);
+}
+$("addvia").onclick=()=>addVia();
+function collect() {
+  const s = {start:$("start").value.trim(), destination:$("destination").value.trim(),
+    via:[...document.querySelectorAll("#vias input")].map(i=>i.value.trim()).filter(Boolean).join(";"),
+    loop_minutes:parseInt($("loop_minutes").value||"90"), curvy:parseInt($("curvy").value), variety:parseInt($("variety").value),
+    depart:$("depart").value, name:$("name").value.trim()};
+  for (const k of Object.keys(L.t)) s[k]=$(k).checked;
+  return s;
+}
+fetch("api/settings").then(r=>r.json()).then(s=>{
+  $("start").value=s.start||""; $("destination").value=s.destination||""; $("loop_minutes").value=s.loop_minutes||90;
+  $("curvy").value=s.curvy; $("variety").value=s.variety; $("name").value="";
+  for (const k of Object.keys(L.t)) $(k).checked=!!s[k];
+  (s.via||"").split(";").filter(Boolean).forEach(addVia);
+});
+$("go").onclick = async () => {
+  const s = collect(); const res=$("result");
+  $("go").disabled=true; res.style.display="block"; res.innerHTML=`<span class="muted">${L.busy}</span>`;
+  try {
+    await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...s, name:""})});
+    const body = {...s, via: s.via ? s.via.split(";") : [], start: s.start || "home"};
+    if (s.destination) delete body.loop_minutes; else delete body.destination;
+    if (!s.depart) delete body.depart; if (!s.name) delete body.name;
+    const r = await (await fetch("api/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+    res.innerHTML = r.ok ? `<b>${r.summary}</b><img src="api/image?t=${Date.now()}" alt="map">` : `<span class="err">${r.error}</span>`;
+  } catch(e) { res.innerHTML=`<span class="err">${e}</span>`; }
+  $("go").disabled=false;
+};
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 """Route planning on top of Beeline's routing: candidates, curviness, rain and traffic."""
 import json
+import os
 import math
 import time
 import urllib.parse
@@ -11,7 +12,7 @@ R_EARTH = 6371.0
 MAX_FACTOR = {0: 1.15, 1: 1.35, 2: 1.6, 3: 2.0}
 CURVE_WEIGHT = {0: 0.0, 1: 0.35, 2: 0.9, 3: 1.6}
 CALM = {"relaxed", "fun", "quiet", "balanced", "leisure"}
-UA = {"User-Agent": "ha-beeline-routes/0.1 (Home Assistant add-on)"}
+UA = {"User-Agent": "ha-beeline-routes/0.2 (Home Assistant add-on)"}
 
 
 # ---------------------------------------------------------------- geometry helpers
@@ -176,22 +177,35 @@ def traffic_for(cands, key, max_points=8):
 
 
 # ---------------------------------------------------------------- candidates
-def _direct_variants(start, dest, level, rain):
-    d = dist_km(start, dest)
-    mid = ((start[0] + dest[0]) / 2, (start[1] + dest[1]) / 2)
-    brg = bearing(start, dest)
+def _leg_variants(points, level, rain, rnd, variety):
+    """Variants of a fixed point list (start, via..., end): detours on one leg at a time."""
     fr = {0: [], 1: [0.15], 2: [0.15, 0.3], 3: [0.2, 0.35, 0.5]}[level]
     if rain and 0.25 not in fr:
         fr = fr + [0.25]
-    out = [[start, dest]]
-    for f in fr:
-        for side in (90, -90):
-            out.append([start, move(mid, brg + side, d * f), dest])
-    if level == 3:
-        for side in (90, -90):
-            a = move(start, brg, d / 3)
-            b = move(start, brg, 2 * d / 3)
-            out.append([start, move(a, brg + side, d * 0.3), move(b, brg + side, d * 0.3), dest])
+    if variety:  # a few random detours so the same trip is not always ridden the same way
+        fr = fr + [round(rnd.uniform(0.12, 0.45), 2) for _ in range(1 + variety)]
+    out = [list(points)]
+    legs = sorted(range(len(points) - 1), key=lambda i: -dist_km(points[i], points[i + 1]))[:3]
+    for i in legs:
+        a, b = points[i], points[i + 1]
+        d = dist_km(a, b)
+        if d < 3:
+            continue
+        brg = bearing(a, b)
+        for f in fr:
+            t = rnd.uniform(0.35, 0.65) if variety else 0.5
+            mid = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            for side in (90, -90):
+                out.append(points[:i + 1] + [move(mid, brg + side, d * f)] + points[i + 1:])
+        if level == 3 and len(points) == 2:
+            for side in (90, -90):
+                p1, p2 = move(a, brg, d / 3), move(a, brg, 2 * d / 3)
+                out.append([a, move(p1, brg + side, d * 0.3), move(p2, brg + side, d * 0.3), b])
+    # keep the request count sane: base first, then a spread of the others
+    if len(out) > 12:
+        rest = out[1:]
+        rnd.shuffle(rest)
+        out = [out[0]] + rest[:11]
     return out
 
 
@@ -203,9 +217,54 @@ def _loop_points(start, brg, km_straight, level):
     return [start, move(start, brg - 35, a), move(start, brg + 35, a), start]
 
 
+# ---------------------------------------------------------------- history (variety)
+def cells(geo, km=0.3):
+    k = km / 111.0
+    return {f"{round(la / k)}:{round(lo / (k / math.cos(math.radians(la))))}" for la, lo, _ in geo[::3]}
+
+
+def trip_key(points, loop):
+    r = lambda p: f"{p[0]:.2f},{p[1]:.2f}"
+    return ("loop:" + r(points[0])) if loop else (r(points[0]) + ">" + r(points[-1]))
+
+
+class History:
+    def __init__(self, path="/data/history.json", keep_days=120, per_key=15):
+        self.path, self.keep, self.per_key = path, keep_days * 86400, per_key
+        try:
+            self.items = json.load(open(path))
+        except (OSError, ValueError):
+            self.items = []
+
+    def similarity(self, key, cs):
+        best = 0.0
+        now = time.time()
+        for it in self.items:
+            if it["key"] == key and now - it["ts"] < self.keep and cs:
+                other = set(it["cells"])
+                best = max(best, len(cs & other) / max(len(cs | other), 1))
+        return round(best, 3)
+
+    def add(self, key, cs, name):
+        now = time.time()
+        self.items = [i for i in self.items if now - i["ts"] < self.keep]
+        self.items.append({"ts": now, "key": key, "cells": sorted(cs), "name": name})
+        same = [i for i in self.items if i["key"] == key]
+        if len(same) > self.per_key:
+            drop = same[0]
+            self.items.remove(drop)
+        with open(self.path, "w") as f:
+            json.dump(self.items, f)
+
+
+# ---------------------------------------------------------------- planner
+VARIETY_WEIGHT = {0: 0.0, 1: 1.5, 2: 4.0}
+
+
 class Planner:
-    def __init__(self, beeline, opts):
+    def __init__(self, beeline, opts, history=None):
         self.b, self.o = beeline, opts
+        self.h = history or History()
 
     def _route_all(self, pointsets, avoids, seen=None):
         cands, seen = [], (set() if seen is None else seen)
@@ -220,69 +279,79 @@ class Planner:
                 if sig in seen:
                     continue
                 seen.add(sig)
-                cands.append({"overlap": overlap(geo, pts[0]), "route": r, "points": pts, "duration": r["duration"], "distance": r["distance"],
-                              "category": r.get("category"), "geo": geo, "curv": curviness(geo),
-                              "samples": samples(geo), "rain_mm": None, "wet": None, "delay_s": 0})
+                cands.append({"overlap": overlap(geo, pts[0]), "route": r, "points": pts, "duration": r["duration"],
+                              "distance": r["distance"], "category": r.get("category"), "geo": geo,
+                              "curv": curviness(geo), "cells": cells(geo), "samples": samples(geo),
+                              "rain_mm": None, "wet": None, "delay_s": 0, "similar": 0.0})
         return cands
 
     def plan(self, req):
+        import random
         o = self.o
-        start = req["start"]
-        dest = req.get("dest")
+        start, dest, via = req["start"], req.get("dest"), list(req.get("via") or [])
         level = int(req.get("curvy", o.get("default_curvy", 1)))
+        variety = int(req.get("variety", o.get("default_variety", 1)))
         avoid_rain = req.get("avoid_rain", True)
         avoid_traffic = req.get("avoid_traffic", True) and bool(o.get("tomtom_api_key"))
         depart = req.get("depart") or time.time()
+        defaults = {"avoid_motorways": True, "avoid_tolls": True, "avoid_unpaved": True, "avoid_ferries": False}
         avoids = [a for a, k in (("motorways", "avoid_motorways"), ("ferries", "avoid_ferries"),
                                  ("tolls", "avoid_tolls"), ("unpaved", "avoid_unpaved"))
-                  if req.get(k, o.get("default_" + k, k != "avoid_ferries"))]
-        if dest:
-            cands = self._route_all(_direct_variants(start, dest, level, avoid_rain), avoids)
+                  if req.get(k, o.get("default_" + k, defaults[k]))]
+        rnd = random.Random(time.time_ns()) if variety else random.Random(1)
+        loop = dest is None
+        target = None
+        if not loop or via:
+            end = dest if dest else start
+            base = [start] + via + [end]
+            cands = self._route_all(_leg_variants(base, level, avoid_rain, rnd, variety), avoids)
             if not cands:
                 raise BeelineError("no route found")
             fastest = min(c["duration"] for c in cands)
-            cands = [c for c in cands if c["duration"] <= fastest * MAX_FACTOR[level]] or cands
-            target = None
+            cands = [c for c in cands if c["duration"] <= fastest * MAX_FACTOR[level] * (1.15 if variety == 2 else 1)] or cands
         else:
             minutes = int(req.get("loop_minutes") or 90)
             target = minutes * 60
             km = o.get("moto_speed_kmh", 55) * minutes / 60 / (1.25 + 0.1 * level)
-            dirs = [0, 45, 90, 135, 180, 225, 270, 315]
+            turn = rnd.uniform(0, 45) if variety else 0
+            dirs = [(b + turn) % 360 for b in (0, 45, 90, 135, 180, 225, 270, 315)]
             seen = set()
-            cands = self._route_all([_loop_points(start, b, km, level) for b in dirs], avoids, seen)
+            cands = self._route_all([_loop_points(start, b, km * (rnd.uniform(0.9, 1.1) if variety else 1), level)
+                                     for b in dirs], avoids, seen)
             if not cands:
                 raise BeelineError("no round trip found")
-            # second pass: rescale the best directions to the wanted riding time
-            best = sorted(cands, key=lambda c: abs(c["duration"] - target))[:3]
+            best = sorted(cands, key=lambda c: abs(c["duration"] - target))[:3 + variety]
             again = []
             for c in best:
                 f = max(0.5, min(1.8, target / max(c["duration"], 60)))
-                pts = c["points"]
-                again.append([start] + [move(start, bearing(start, p), dist_km(start, p) * f) for p in pts[1:-1]] + [start])
+                again.append([start] + [move(start, bearing(start, p), dist_km(start, p) * f) for p in c["points"][1:-1]] + [start])
             cands += self._route_all(again, avoids, seen)
             fastest = min(c["duration"] for c in cands)
+        key = trip_key([start] + ([dest] if dest else [start]), loop and not via)
+        for c in cands:
+            c["similar"] = self.h.similarity(key, c["cells"])
         if avoid_rain:
             rain_for(cands, depart)
         if avoid_traffic and abs(depart - time.time()) < 2700:
-            top = sorted(cands, key=lambda c: self._score(c, level, target, fastest, avoid_rain, False))[:4]
+            top = sorted(cands, key=lambda c: self._score(c, level, target, fastest, avoid_rain, False, variety))[:4]
             traffic_for(top, o["tomtom_api_key"])
-        # drop routes with out-and-back spurs when there is a clean alternative
         clean = [c for c in cands if c["overlap"] <= 0.05]
         if clean:
             cands = clean
         for c in cands:
-            c["score"] = self._score(c, level, target, fastest, avoid_rain, avoid_traffic)
+            c["score"] = self._score(c, level, target, fastest, avoid_rain, avoid_traffic, variety)
         cands.sort(key=lambda c: c["score"])
-        return cands, avoids, target
+        return cands, avoids, target, key
 
     @staticmethod
-    def _score(c, level, target, fastest, avoid_rain, avoid_traffic):
+    def _score(c, level, target, fastest, avoid_rain, avoid_traffic, variety=0):
         if target:
             s = 3 * abs(c["duration"] - target) / target
         else:
             s = c["duration"] / fastest - 1 if level == 0 else 0.6 * (c["duration"] / fastest - 1)
         s -= CURVE_WEIGHT[level] * c["curv"] / 100
         s += 10 * c.get("overlap", 0)  # out-and-back spurs are no fun
+        s += VARIETY_WEIGHT.get(variety, 0) * max(0.0, c.get("similar", 0) - 0.2)  # ridden this before
         if level == 1 and c["category"] in CALM:
             s -= 0.1
         if avoid_rain and c.get("rain_mm") is not None:
@@ -292,14 +361,38 @@ class Planner:
         return s
 
 
+# ---------------------------------------------------------------- places
+def _ha_zones():
+    """Zones from Home Assistant (needs homeassistant_api), e.g. 'thuis', 'werk'."""
+    tok = os.environ.get("SUPERVISOR_TOKEN")
+    if not tok:
+        return {}
+    s, d = http("http://supervisor/core/api/states", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
+    out = {}
+    if s == 200 and isinstance(d, list):
+        for e in d:
+            if e["entity_id"].startswith("zone.") and "latitude" in e["attributes"]:
+                p = (e["attributes"]["latitude"], e["attributes"]["longitude"])
+                name = e["attributes"].get("friendly_name", "")
+                for k in {e["entity_id"], e["entity_id"][5:], name.lower()}:
+                    out[k.lower()] = (p, name)
+                if e["entity_id"] == "zone.home":
+                    for k in ("home", "thuis", "huis"):
+                        out[k] = (p, name or "Home")
+    return out
+
+
 def geocode(text, cache_file="/data/geocode.json"):
-    """'lat,lon' or a place name (OpenStreetMap Nominatim)."""
-    t = text.strip()
+    """'lat,lon', a Home Assistant zone name or a place name (OpenStreetMap Nominatim)."""
+    t = str(text).strip()
     try:
         la, lo = [float(x) for x in t.split(",")]
         return (la, lo), t
     except ValueError:
         pass
+    z = _ha_zones().get(t.lower())
+    if z:
+        return z
     try:
         cache = json.load(open(cache_file))
     except (OSError, ValueError):

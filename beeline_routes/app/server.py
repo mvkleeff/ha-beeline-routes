@@ -1,44 +1,55 @@
-"""HTTP API of the add-on (internal Home Assistant network only, port 8099).
+"""HTTP API + web panel (Home Assistant ingress) of the add-on, port 8099.
 
-GET  /api/status            -> login check
-POST /api/plan  (JSON)      -> plan a route and (unless "save": false) save it to Beeline
+GET  /                      web panel (sidebar "Beeline Routes")
+GET  /api/status            login check
+GET  /api/settings          last-used settings (shared with the MQTT entities)
+GET  /api/image             preview map of the last route (PNG)
+POST /api/plan  (JSON)      plan a route and (unless "save": false) save it to Beeline
 
 Plan request fields (all optional except start):
-  start            "lat,lon"
-  destination      place name or "lat,lon"   (leave out for a round trip)
+  start            "home", a zone name, place name or "lat,lon"
+  destination      place/zone name or "lat,lon"   (leave out for a round trip)
+  via              list of waypoints (names or "lat,lon"), in order
   loop_minutes     riding time of a round trip (default 90)
   curvy            0 fastest, 1 calm, 2 curvy, 3 extra curvy
-  avoid_motorways, avoid_ferries, avoid_tolls, avoid_unpaved, avoid_rain, avoid_traffic   true/false
-  depart           unix time or ISO time (default now)
+  variety          0 off, 1 normal, 2 lots: avoid routes you got recently for the same trip
+  avoid_motorways, avoid_tolls, avoid_unpaved, avoid_ferries, avoid_rain, avoid_traffic   true/false
+  depart           unix time, ISO time or "HH:MM" (next occurrence); default now
   name             route name in Beeline
   save             default true
 """
 import json
 import os
+import re
 import threading
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from beeline import Beeline, BeelineError
-from planner import Planner, geocode
 import kaart
+import settings
+from beeline import Beeline, BeelineError
+from mqtt_bridge import Bridge
+from planner import History, Planner, geocode
 
+VERSION = "0.2.0"
 OPTS = json.load(open("/data/options.json")) if os.path.exists("/data/options.json") else {}
-LANG = OPTS.get("language", "nl")
+LANG = OPTS.get("language", "nl") if OPTS.get("language") in ("nl", "en") else "en"
 IMG = "/media/beeline_routes/route.png"
 LOCK = threading.Lock()
 B = Beeline(OPTS.get("email", ""), OPTS.get("password", ""))
+HIST = History()
+BRIDGE = None
 
 T = {
-    "nl": {"loop": "Rondrit", "to": "naar", "min": "min", "dry": "droog verwacht", "rain": "kans op regen",
-           "unknown": "regen onbekend (te ver vooruit)", "traffic": "vertraging door verkeer",
+    "nl": {"loop": "rondrit", "to": "naar", "via": "via", "min": "min", "dry": "droog verwacht", "rain": "kans op regen",
+           "unknown": "regen onbekend (te ver vooruit)", "traffic": "vertraging door verkeer", "new": "nieuwe route",
            "curvy": ["snelst", "rustig", "bochtig", "extra bochtig"], "saved": "Staat in je Beeline-app"},
-    "en": {"loop": "Round trip", "to": "to", "min": "min", "dry": "expected dry", "rain": "chance of rain",
-           "unknown": "rain unknown (too far ahead)", "traffic": "traffic delay",
+    "en": {"loop": "round trip", "to": "to", "via": "via", "min": "min", "dry": "expected dry", "rain": "chance of rain",
+           "unknown": "rain unknown (too far ahead)", "traffic": "traffic delay", "new": "new route",
            "curvy": ["fastest", "calm", "curvy", "extra curvy"], "saved": "Saved in your Beeline app"},
-}[LANG if LANG in ("nl", "en") else "en"]
+}[LANG]
 
 
 def _bool(v, default=None):
@@ -54,32 +65,53 @@ def _time(v):
         return time.time()
     if isinstance(v, (int, float)):
         return float(v)
-    return datetime.fromisoformat(str(v)).timestamp()
+    v = str(v).strip()
+    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", v)
+    if m:
+        now = datetime.now()
+        t = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        if t < now - timedelta(minutes=5):
+            t += timedelta(days=1)
+        return t.timestamp()
+    return datetime.fromisoformat(v.replace(" ", "T")).timestamp()
 
 
 def plan(body):
-    start = geocode(str(body["start"]))[0]
+    start, start_label = geocode(str(body.get("start") or "home"))
     dest, label = (None, None)
     if body.get("destination"):
         dest, label = geocode(str(body["destination"]))
-    req = {"start": start, "dest": dest, "loop_minutes": body.get("loop_minutes"),
-           "curvy": int(body.get("curvy", OPTS.get("default_curvy", 1))), "depart": _time(body.get("depart"))}
+    via_raw = body.get("via") or []
+    if isinstance(via_raw, str):
+        via_raw = [v for v in re.split(r"[;\n]", via_raw) if v.strip()]
+    via, via_labels = [], []
+    for v in via_raw[:8]:
+        p, lab = geocode(str(v))
+        via.append(p)
+        via_labels.append(lab)
+    req = {"start": start, "dest": dest, "via": via, "loop_minutes": body.get("loop_minutes"),
+           "curvy": max(0, min(3, int(body.get("curvy", OPTS.get("default_curvy", 1))))),
+           "variety": max(0, min(2, int(body.get("variety", OPTS.get("default_variety", 1))))),
+           "depart": _time(body.get("depart"))}
     for k in ("avoid_motorways", "avoid_ferries", "avoid_tolls", "avoid_unpaved", "avoid_rain", "avoid_traffic"):
         v = _bool(body.get(k))
         if v is not None:
             req[k] = v
     with LOCK:
-        cands, avoids, target = Planner(B, OPTS).plan(req)
+        cands, avoids, target, key = Planner(B, OPTS, HIST).plan(req)
         best = cands[0]
         level = req["curvy"]
         if dest:
             name = body.get("name") or f"Homie {T['to']} {label}"
+        elif via:
+            name = body.get("name") or f"Homie {T['loop']} {T['via']} {', '.join(via_labels)[:40]}"
         else:
-            name = body.get("name") or f"Homie {T['loop'].lower()} {int(target / 60)} {T['min']}"
+            name = body.get("name") or f"Homie {T['loop']} {int(target / 60)} {T['min']}"
         name = f"{name} ({T['curvy'][level]})"
         saved_id = None
         if _bool(body.get("save"), True):
             saved_id = B.save(best["route"], best["points"], name, avoids, loop=dest is None)
+            HIST.add(key, best["cells"], name)
         image = None
         try:
             image = kaart.draw(best["geo"], start, IMG)
@@ -97,53 +129,90 @@ def plan(body):
             parts.append(f"{T['rain']} ({best['rain_mm']} mm)")
     if best.get("delay_s", 0) >= 120:
         parts.append(f"{T['traffic']} ~{round(best['delay_s'] / 60)} {T['min']}")
+    if req["variety"] and best.get("similar", 0) < 0.5:
+        parts.append(T["new"])
     return {
         "ok": True, "id": saved_id, "saved": saved_id is not None, "name": name,
-        "destination": label, "loop": dest is None, "distance_km": km, "duration_min": mins,
+        "destination": label, "via": via_labels, "loop": dest is None, "distance_km": km, "duration_min": mins,
         "curvy": level, "curviness": best["curv"], "category": best["category"],
         "rain_mm": best["rain_mm"], "wet_percent": best["wet"], "traffic_delay_min": round(best.get("delay_s", 0) / 60),
-        "avoids": avoids, "image": image, "considered": len(cands),
+        "similar_to_recent": best.get("similar", 0), "avoids": avoids, "image": image, "considered": len(cands),
         "summary": f"{name}: " + ", ".join(parts) + (f". {T['saved']}." if saved_id else "."),
     }
 
 
+def plan_and_publish(body):
+    """Plan from any source; MQTT entities show the result too."""
+    if BRIDGE:
+        BRIDGE.status(BRIDGE.t["busy"])
+    try:
+        res = plan(body)
+    except BeelineError as e:
+        res = {"ok": False, "error": str(e)}
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        res = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    if BRIDGE:
+        BRIDGE.result(res)
+    return res
+
+
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, obj):
-        b = json.dumps(obj, ensure_ascii=False).encode()
+    def _send(self, code, obj, ctype="application/json; charset=utf-8"):
+        b = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(b)
 
     def do_GET(self):
-        if self.path.startswith("/api/status"):
+        p = self.path.split("?")[0]
+        if p in ("/", "/index.html"):
+            html = open(os.path.join(os.path.dirname(__file__), "panel.html"), encoding="utf-8").read()
+            return self._send(200, html.replace("{{LANG}}", LANG).encode(), "text/html; charset=utf-8")
+        if p == "/api/status":
             try:
-                self._send(200, {"ok": True, **B.status()})
+                return self._send(200, {"ok": True, "version": VERSION, **B.status()})
             except BeelineError as e:
-                self._send(200, {"ok": False, "error": str(e)})
-        else:
-            self._send(404, {"ok": False, "error": "not found"})
+                return self._send(200, {"ok": False, "error": str(e)})
+        if p == "/api/settings":
+            return self._send(200, settings.load(OPTS))
+        if p == "/api/image":
+            try:
+                return self._send(200, open(IMG, "rb").read(), "image/png")
+            except OSError:
+                return self._send(404, {"ok": False, "error": "no route yet"})
+        self._send(404, {"ok": False, "error": "not found"})
 
     def do_POST(self):
-        if not self.path.startswith("/api/plan"):
-            return self._send(404, {"ok": False, "error": "not found"})
+        p = self.path.split("?")[0]
+        n = int(self.headers.get("Content-Length") or 0)
         try:
-            n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
-            if not body.get("start"):
-                return self._send(400, {"ok": False, "error": "start is required"})
-            self._send(200, plan(body))
-        except BeelineError as e:
-            self._send(200, {"ok": False, "error": str(e)})
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            self._send(200, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+        except ValueError:
+            return self._send(400, {"ok": False, "error": "invalid JSON"})
+        if p == "/api/settings":
+            s = settings.store(OPTS, body)
+            if BRIDGE:
+                BRIDGE.publish_state()
+            return self._send(200, s)
+        if p == "/api/plan":
+            return self._send(200, plan_and_publish(body))
+        self._send(404, {"ok": False, "error": "not found"})
 
     def log_message(self, fmt, *args):
-        print("api:", fmt % args)
+        if "/api/plan" in (args[0] if args else ""):
+            print("api:", fmt % args)
 
 
 if __name__ == "__main__":
-    print("Beeline Routes add-on listening on :8099")
+    print(f"Beeline Routes {VERSION} listening on :8099")
+    try:
+        BRIDGE = Bridge(OPTS, plan_and_publish, VERSION, IMG)
+        BRIDGE.start()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        BRIDGE = None
     ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
